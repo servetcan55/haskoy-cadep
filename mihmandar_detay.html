@@ -141,20 +141,24 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Sınav Tarihi</label>
-                        <input type="date" id="form-tarih" class="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">LGS Puanı</label>
-                        <input type="number" step="0.001" id="form-lgs-puan" placeholder="Örn: 450.250" class="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-600 mb-1">Toplam Net *</label>
-                        <input type="number" step="0.01" id="form-toplam-net" required placeholder="Örn: 78.33" class="w-full border border-slate-300 rounded-lg p-2 text-sm font-bold text-indigo-700 bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                    </div>
-                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Sınav Tarihi</label>
+        <input type="date" id="form-tarih" class="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    </div>
+    <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">LGS Puanı</label>
+        <input type="number" step="0.001" id="form-lgs-puan" placeholder="Örn: 450.250" class="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    </div>
+    <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Toplam Net *</label>
+        <input type="number" step="0.01" id="form-toplam-net" required placeholder="Örn: 78.33" class="w-full border border-slate-300 rounded-lg p-2 text-sm font-bold text-indigo-700 bg-indigo-50 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    </div>
+    <div>
+        <label class="block text-xs font-semibold text-slate-600 mb-1">Yüzdelik Dilim</label>
+        <input type="number" step="0.001" id="form-yuzdelik-dilim" placeholder="Örn: 10.770" class="w-full border border-slate-300 rounded-lg p-2 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500">
+    </div>
+</div>
 
                 <!-- DERS BAZLI DOĞRU/YANLIŞ GİRİŞ ALANLARI -->
                 <div class="bg-slate-50 border border-slate-200 p-3 rounded-xl">
@@ -534,7 +538,7 @@
             if(modal) modal.classList.add('hidden');
         }
 
-        async function ozelDenemeKaydet(e) {
+       async function ozelDenemeKaydet(e) {
             e.preventDefault();
             
             let id = document.getElementById('ozel-deneme-edit-id').value;
@@ -543,6 +547,7 @@
             let tarih = document.getElementById('form-tarih').value;
             let lgs_puan = document.getElementById('form-lgs-puan').value ? parseFloat(document.getElementById('form-lgs-puan').value) : null;
             let toplam_net = document.getElementById('form-toplam-net').value ? parseFloat(document.getElementById('form-toplam-net').value) : null;
+            let yuzdelik_dilim = document.getElementById('form-yuzdelik-dilim').value ? parseFloat(document.getElementById('form-yuzdelik-dilim').value) : null;
 
             if(!ogrenci_id || !deneme_adi || toplam_net == null) {
                 alert("Lütfen zorunlu alanları doldurun.");
@@ -556,6 +561,7 @@
                 tarih,
                 lgs_puan,
                 toplam_net,
+                yuzdelik_dilim,
                 turkce_d: parseInt(document.getElementById('form-turkce-d').value) || 0,
                 turkce_y: parseInt(document.getElementById('form-turkce-y').value) || 0,
                 matematik_d: parseInt(document.getElementById('form-mat-d').value) || 0,
@@ -601,6 +607,7 @@
             document.getElementById('form-tarih').value = kayit.tarih || '';
             document.getElementById('form-lgs-puan').value = kayit.lgs_puan || '';
             document.getElementById('form-toplam-net').value = kayit.toplam_net || '';
+            document.getElementById('form-yuzdelik-dilim').value = kayit.yuzdelik_dilim ?? '';
             
             document.getElementById('form-turkce-d').value = kayit.turkce_d || '';
             document.getElementById('form-turkce-y').value = kayit.turkce_y || '';
