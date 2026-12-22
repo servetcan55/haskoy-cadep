@@ -139,13 +139,11 @@
                 <h2 id="ogr-baslik" class="text-2xl font-bold text-slate-700">Öğrenci Deneme Karnesi</h2>
                 <p id="ogr-detay-bilgi" class="text-sm text-slate-500">Öğrencinin tüm deneme sınavlarındaki başarı ve net analizleri.</p>
             </div>
-            <!-- Tüm butonlar tek satırda kusursuz hizalandı -->
             <div class="flex flex-wrap items-center gap-2">
                 <button onclick="veliAnalizRaporuPdfAl()" class="bg-rose-600 hover:bg-rose-700 text-white px-3.5 py-2 rounded-lg shadow text-xs sm:text-sm font-medium flex items-center gap-1 cursor-pointer transition">
                     📄 Veli Raporu
                 </button>
 
-                <!-- Haftalık Çizelge PDF ve Hafta Seçici -->
                 <div id="haftalik-pdf-container" class="hidden items-center gap-1.5 bg-white p-1 rounded-lg border border-slate-200 shadow-sm">
                     <input type="week" id="secilen-hafta-input" class="text-xs border border-slate-300 rounded-md px-1.5 py-1.5 focus:outline-none focus:ring-1 focus:ring-indigo-500 font-medium text-slate-700 cursor-pointer">
                     <button onclick="haftalikTakipPdfAl()" class="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-md shadow text-xs font-bold flex items-center gap-1 cursor-pointer transition">
@@ -181,7 +179,7 @@
             <div id="rozet-container" class="flex flex-wrap gap-3"><div class="text-sm text-slate-400">Rozetler hesaplanıyor...</div></div>
         </div>
 
-        <!-- DUYURU VE BİLGİLENDİRME PANOSU (Tam Genişlik - Sadece Öğrenci ve Admin) -->
+        <!-- DUYURU VE BİLGİLENDİRME PANOSU -->
         <div id="ogrenci-duyuru-container" class="hidden w-full bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
             <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
                 <h3 class="text-lg font-bold text-slate-700 flex items-center gap-2">
@@ -350,10 +348,15 @@
                 </table>
             </div>
         </div>
+
         <!-- ÖĞRENCİ DENEME SONUÇLARI TABLOSU -->
         <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mt-6">
-            <div class="p-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+            <div class="p-4 bg-slate-50 border-b border-slate-100 flex flex-wrap items-center justify-between gap-3">
                 <h3 class="text-lg font-bold text-slate-700 flex items-center gap-2"><span>📊</span> Öğrenci Deneme Karnesi</h3>
+                <label class="inline-flex items-center gap-2 text-xs font-semibold text-slate-600 cursor-pointer select-none bg-white px-3 py-1.5 rounded-lg border border-slate-200">
+                    <input type="checkbox" id="sadece-katildigi-filtre" onchange="karneyiOlustur()" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    <span>Sadece katıldığı denemeleri göster</span>
+                </label>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left border-collapse text-xs sm:text-sm">
@@ -374,7 +377,7 @@
                             <th class="p-2.5 text-center">Yüzde</th>
                         </tr>
                     </thead>
-                    <tbody id="ogr-karne-govde">
+                    <tbody id="ogr-karne-govde" class="divide-y divide-slate-100">
                         <tr><td colspan="13" class="p-6 text-center text-slate-400">Veriler yükleniyor...</td></tr>
                     </tbody>
                 </table>
@@ -470,7 +473,7 @@
         };
 
         async function lgsTarihiniGetir() {
-            let { data, error } = await _supabase.from('cadep_genel_ayarlar').select('deger').eq('anahtar', 'lgs_tarih').single();
+            let { data } = await _supabase.from('cadep_genel_ayarlar').select('deger').eq('anahtar', 'lgs_tarih').single();
             if (data && data.deger) {
                 lgsHedefTarih = data.deger;
             }
@@ -1022,12 +1025,14 @@
 
         function karneyiOlustur() {
             let tbody = document.getElementById('ogr-karne-govde');
+            let sadeceKatildigi = document.getElementById('sadece-katildigi-filtre')?.checked || false;
+
             if(globalDenemeler.length === 0 && globalOzelDenemeler.length === 0) { 
                 tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-400">Sistemde kayıtlı deneme sınavı bulunmuyor.</td></tr>`; 
                 return; 
             }
 
-            let html = ''; let siraNo = 1;
+            let html = ''; let siraNo = 1; let gorunenSatir = 0;
             let okulKatilim = 0; let ozelKatilim = 0;
             let okulTop = { t_d: 0, t_y: 0, t_b: 0, m_d: 0, m_y: 0, m_b: 0, f_d: 0, f_y: 0, f_b: 0, ind: 0, iny: 0, inb: 0, d_d: 0, d_y: 0, d_b: 0, ingd: 0, ingy: 0, ingb: 0, net: 0, puan: 0, yuzde: 0 };
             let ozelTop = { t_d: 0, t_y: 0, t_b: 0, m_d: 0, m_y: 0, m_b: 0, f_d: 0, f_y: 0, f_b: 0, ind: 0, iny: 0, inb: 0, d_d: 0, d_y: 0, d_b: 0, ingd: 0, ingy: 0, ingb: 0, net: 0, puan: 0, yuzde: 0 };
@@ -1038,17 +1043,6 @@
             globalDenemeler.forEach((deneme) => {
                 let sonuc = globalSonuclar.find(s => s.deneme_id === deneme.id);
                 let isKatildi = sonuc && (sonuc.lgs_puan != null || sonuc.toplam_net != null);
-
-                let td = isKatildi ? (sonuc.turkce_d ?? 0) : '-'; let ty = isKatildi ? (sonuc.turkce_y ?? 0) : '-'; let tb = isKatildi ? (sonuc.turkce_b ?? 0) : '-';
-                let md = isKatildi ? (sonuc.matematik_d ?? 0) : '-'; let my = isKatildi ? (sonuc.matematik_y ?? 0) : '-'; let mb = isKatildi ? (sonuc.matematik_b ?? 0) : '-';
-                let fd = isKatildi ? (sonuc.fen_d ?? 0) : '-'; let fy = isKatildi ? (sonuc.fen_y ?? 0) : '-'; let fb = isKatildi ? (sonuc.fen_b ?? 0) : '-';
-                let ind = isKatildi ? (sonuc.inkilap_d ?? 0) : '-'; let iny = isKatildi ? (sonuc.inkilap_y ?? 0) : '-'; let inb = isKatildi ? (sonuc.inkilap_b ?? 0) : '-';
-                let dd = isKatildi ? (sonuc.din_d ?? 0) : '-'; let dy = isKatildi ? (sonuc.din_y ?? 0) : '-'; let db = isKatildi ? (sonuc.din_b ?? 0) : '-';
-                let ingd = isKatildi ? (sonuc.ingilizce_d ?? 0) : '-'; let ingy = isKatildi ? (sonuc.ingilizce_y ?? 0) : '-'; let ingb = isKatildi ? (sonuc.ingilizce_b ?? 0) : '-';
-                let net = isKatildi && sonuc.toplam_net != null ? sonuc.toplam_net : '-';
-                let puan = isKatildi && sonuc.lgs_puan != null ? sonuc.lgs_puan : '-';
-                let yuzde = isKatildi && sonuc.yuzdelik_dilim != null ? sonuc.yuzdelik_dilim : '-';
-                let dereceHtml = isKatildi ? ogrenciDerecesiniBul(deneme.id, ogrenciId, sonuc.lgs_puan) : '-';
 
                 if(isKatildi) {
                     okulKatilim++;
@@ -1061,17 +1055,47 @@
                     okulTop.net += (sonuc.toplam_net ?? 0); okulTop.puan += (sonuc.lgs_puan ?? 0); okulTop.yuzde += (sonuc.yuzdelik_dilim ?? 0);
                 }
 
+                if (sadeceKatildigi && !isKatildi) return;
+                gorunenSatir++;
+
+                if (!isKatildi) {
+                    html += `<tr class="bg-slate-50/70 text-slate-400">
+                        <td class="p-2.5 text-center font-semibold">${siraNo++}</td>
+                        <td class="p-2.5 font-medium text-slate-600">${deneme.deneme_adi}</td>
+                        <td class="p-2.5 text-xs">${deneme.tarih || ''}</td>
+                        <td class="p-2.5 text-center">-</td>
+                        <td colspan="6" class="p-2.5 text-center">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Sınava Katılmadı</span>
+                        </td>
+                        <td class="p-2.5 text-center">-</td>
+                        <td class="p-2.5 text-center">-</td>
+                        <td class="p-2.5 text-center">-</td>
+                    </tr>`;
+                    return;
+                }
+
+                let td = sonuc.turkce_d ?? 0; let ty = sonuc.turkce_y ?? 0; let tb = sonuc.turkce_b ?? 0;
+                let md = sonuc.matematik_d ?? 0; let my = sonuc.matematik_y ?? 0; let mb = sonuc.matematik_b ?? 0;
+                let fd = sonuc.fen_d ?? 0; let fy = sonuc.fen_y ?? 0; let fb = sonuc.fen_b ?? 0;
+                let ind = sonuc.inkilap_d ?? 0; let iny = sonuc.inkilap_y ?? 0; let inb = sonuc.inkilap_b ?? 0;
+                let dd = sonuc.din_d ?? 0; let dy = sonuc.din_y ?? 0; let db = sonuc.din_b ?? 0;
+                let ingd = sonuc.ingilizce_d ?? 0; let ingy = sonuc.ingilizce_y ?? 0; let ingb = sonuc.ingilizce_b ?? 0;
+                let net = sonuc.toplam_net != null ? sonuc.toplam_net : '-';
+                let puan = sonuc.lgs_puan != null ? sonuc.lgs_puan : '-';
+                let yuzde = sonuc.yuzdelik_dilim != null ? sonuc.yuzdelik_dilim : '-';
+                let dereceHtml = ogrenciDerecesiniBul(deneme.id, ogrenciId, sonuc.lgs_puan);
+
                 html += `<tr>
                     <td class="p-2.5 text-center font-bold text-slate-500">${siraNo++}</td>
                     <td class="p-2.5 font-semibold text-slate-800">${deneme.deneme_adi}</td>
                     <td class="p-2.5 text-slate-500 text-xs">${deneme.tarih || ''}</td>
                     <td class="p-2.5 text-center">${dereceHtml}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${td}/${ty}/${tb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${md}/${my}/${mb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${fd}/${fy}/${fb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${ind}/${iny}/${inb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${dd}/${dy}/${db}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${ingd}/${ingy}/${ingb}` : '-/-/-'}</td>
+                    <td class="p-2.5 text-center">${td}/${ty}/${tb}</td>
+                    <td class="p-2.5 text-center">${md}/${my}/${mb}</td>
+                    <td class="p-2.5 text-center">${fd}/${fy}/${fb}</td>
+                    <td class="p-2.5 text-center">${ind}/${iny}/${inb}</td>
+                    <td class="p-2.5 text-center">${dd}/${dy}/${db}</td>
+                    <td class="p-2.5 text-center">${ingd}/${ingy}/${ingb}</td>
                     <td class="p-2.5 text-center font-bold text-indigo-700">${net}</td>
                     <td class="p-2.5 text-center font-semibold text-emerald-700">${puan}</td>
                     <td class="p-2.5 text-center font-semibold text-sky-700">${yuzde}</td>
@@ -1108,29 +1132,53 @@
                     ozelTop.net += (od.toplam_net ?? 0); ozelTop.puan += (od.lgs_puan ?? 0); ozelTop.yuzde += (od.yuzdelik_dilim ?? 0);
                 }
 
-                let td = isKatildi ? (od.turkce_d ?? 0) : '-'; let ty = isKatildi ? (od.turkce_y ?? 0) : '-'; let tb = isKatildi ? (od.turkce_b ?? 0) : '-';
-                let md = isKatildi ? (od.matematik_d ?? 0) : '-'; let my = isKatildi ? (od.matematik_y ?? 0) : '-'; let mb = isKatildi ? (od.matematik_b ?? 0) : '-';
-                let fd = isKatildi ? (od.fen_d ?? 0) : '-'; let fy = isKatildi ? (od.fen_y ?? 0) : '-'; let fb = isKatildi ? (od.fen_b ?? 0) : '-';
-                let ind = isKatildi ? (od.inkilap_d ?? 0) : '-'; let iny = isKatildi ? (od.inkilap_y ?? 0) : '-'; let inb = isKatildi ? (od.inkilap_b ?? 0) : '-';
-                let dd = isKatildi ? (od.din_d ?? 0) : '-'; let dy = isKatildi ? (od.din_y ?? 0) : '-'; let db = isKatildi ? (od.din_b ?? 0) : '-';
-                let ingd = isKatildi ? (od.ingilizce_d ?? 0) : '-'; let ingy = isKatildi ? (od.ingilizce_y ?? 0) : '-'; let ingb = isKatildi ? (od.ingilizce_b ?? 0) : '-';
+                if (sadeceKatildigi && !isKatildi) return;
+                gorunenSatir++;
+
+                if (!isKatildi) {
+                    html += `<tr class="bg-amber-50/40 text-slate-400">
+                        <td class="p-2.5 text-center font-semibold">${siraNo++}</td>
+                        <td class="p-2.5 font-medium text-slate-600">${od.deneme_adi} <span class="bg-amber-100 text-amber-800 text-[10px] px-2 py-0.5 rounded-full font-bold ml-1">Özel</span></td>
+                        <td class="p-2.5 text-xs">${od.tarih || ''}</td>
+                        <td class="p-2.5 text-center">-</td>
+                        <td colspan="6" class="p-2.5 text-center">
+                            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">Sınava Katılmadı</span>
+                        </td>
+                        <td class="p-2.5 text-center">-</td>
+                        <td class="p-2.5 text-center">-</td>
+                        <td class="p-2.5 text-center">-</td>
+                    </tr>`;
+                    return;
+                }
+
+                let td = od.turkce_d ?? 0; let ty = od.turkce_y ?? 0; let tb = od.turkce_b ?? 0;
+                let md = od.matematik_d ?? 0; let my = od.matematik_y ?? 0; let mb = od.matematik_b ?? 0;
+                let fd = od.fen_d ?? 0; let fy = od.fen_y ?? 0; let fb = od.fen_b ?? 0;
+                let ind = od.inkilap_d ?? 0; let iny = od.inkilap_y ?? 0; let inb = od.inkilap_b ?? 0;
+                let dd = od.din_d ?? 0; let dy = od.din_y ?? 0; let db = od.din_b ?? 0;
+                let ingd = od.ingilizce_d ?? 0; let ingy = od.ingilizce_y ?? 0; let ingb = od.ingilizce_b ?? 0;
 
                 html += `<tr class="bg-amber-50/40">
                     <td class="p-2.5 text-center font-bold text-slate-500">${siraNo++}</td>
                     <td class="p-2.5 font-semibold text-slate-800">${od.deneme_adi} <span class="bg-amber-100 text-amber-800 text-[10px] px-2 py-0.5 rounded-full font-bold ml-1">Özel</span></td>
                     <td class="p-2.5 text-slate-500 text-xs">${od.tarih || ''}</td>
                     <td class="p-2.5 text-center">-</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${td}/${ty}/${tb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${md}/${my}/${mb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${fd}/${fy}/${fb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${ind}/${iny}/${inb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${dd}/${dy}/${db}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center">${isKatildi ? `${ingd}/${ingy}/${ingb}` : '-/-/-'}</td>
-                    <td class="p-2.5 text-center font-bold text-indigo-700">${isKatildi ? (od.toplam_net ?? '-') : '-'}</td>
-                    <td class="p-2.5 text-center font-semibold text-emerald-700">${isKatildi ? (od.lgs_puan ?? '-') : '-'}</td>
-                    <td class="p-2.5 text-center font-semibold text-sky-700">${isKatildi ? (od.yuzdelik_dilim ?? '-') : '-'}</td>
+                    <td class="p-2.5 text-center">${td}/${ty}/${tb}</td>
+                    <td class="p-2.5 text-center">${md}/${my}/${mb}</td>
+                    <td class="p-2.5 text-center">${fd}/${fy}/${fb}</td>
+                    <td class="p-2.5 text-center">${ind}/${iny}/${inb}</td>
+                    <td class="p-2.5 text-center">${dd}/${dy}/${db}</td>
+                    <td class="p-2.5 text-center">${ingd}/${ingy}/${ingb}</td>
+                    <td class="p-2.5 text-center font-bold text-indigo-700">${od.toplam_net ?? '-'}</td>
+                    <td class="p-2.5 text-center font-semibold text-emerald-700">${od.lgs_puan ?? '-'}</td>
+                    <td class="p-2.5 text-center font-semibold text-sky-700">${od.yuzdelik_dilim ?? '-'}</td>
                 </tr>`;
             });
+
+            if (gorunenSatir === 0) {
+                tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-400">Bu öğrencinin henüz katıldığı bir deneme sınavı bulunmuyor.</td></tr>`;
+                return;
+            }
 
             if(ozelKatilim > 0 && okulKatilim > 0) {
                 html += `<tr class="bg-amber-200/80 font-bold text-amber-950 border-y-2 border-amber-300 shadow-sm">
@@ -1213,10 +1261,15 @@
 
                     excelVerisi.push([
                         siraNo++, deneme.deneme_adi, deneme.tarih || "", siraText,
-                        isKatildi ? `${s.turkce_d ?? 0}/${s.turkce_y ?? 0}/${s.turkce_b ?? 0}` : "-", isKatildi ? `${s.matematik_d ?? 0}/${s.matematik_y ?? 0}/${s.matematik_b ?? 0}` : "-",
-                        isKatildi ? `${s.fen_d ?? 0}/${s.fen_y ?? 0}/${s.fen_b ?? 0}` : "-", isKatildi ? `${s.inkilap_d ?? 0}/${s.inkilap_y ?? 0}/${s.inkilap_b ?? 0}` : "-",
-                        isKatildi ? `${s.din_d ?? 0}/${s.din_y ?? 0}/${s.din_b ?? 0}` : "-", isKatildi ? `${s.ingilizce_d ?? 0}/${s.ingilizce_y ?? 0}/${s.ingilizce_b ?? 0}` : "-",
-                        isKatildi && s.toplam_net != null ? Number(s.toplam_net) : 0, isKatildi && s.lgs_puan != null ? Number(s.lgs_puan) : 0, isKatildi && s.yuzdelik_dilim != null ? Number(s.yuzdelik_dilim) : 0
+                        isKatildi ? `${s.turkce_d ?? 0}/${s.turkce_y ?? 0}/${s.turkce_b ?? 0}` : "Katılmadı",
+                        isKatildi ? `${s.matematik_d ?? 0}/${s.matematik_y ?? 0}/${s.matematik_b ?? 0}` : "-",
+                        isKatildi ? `${s.fen_d ?? 0}/${s.fen_y ?? 0}/${s.fen_b ?? 0}` : "-",
+                        isKatildi ? `${s.inkilap_d ?? 0}/${s.inkilap_y ?? 0}/${s.inkilap_b ?? 0}` : "-",
+                        isKatildi ? `${s.din_d ?? 0}/${s.din_y ?? 0}/${s.din_b ?? 0}` : "-",
+                        isKatildi ? `${s.ingilizce_d ?? 0}/${s.ingilizce_y ?? 0}/${s.ingilizce_b ?? 0}` : "-",
+                        isKatildi && s.toplam_net != null ? Number(s.toplam_net) : "-",
+                        isKatildi && s.lgs_puan != null ? Number(s.lgs_puan) : "-",
+                        isKatildi && s.yuzdelik_dilim != null ? Number(s.yuzdelik_dilim) : "-"
                     ]);
                 });
 
@@ -1252,10 +1305,15 @@
 
                     excelVerisi.push([
                         siraNo++, od.deneme_adi + " (Özel)", od.tarih || "", "-",
-                        isKatildi ? `${od.turkce_d ?? 0}/${od.turkce_y ?? 0}/${od.turkce_b ?? 0}` : "-", isKatildi ? `${od.matematik_d ?? 0}/${od.matematik_y ?? 0}/${od.matematik_b ?? 0}` : "-",
-                        isKatildi ? `${od.fen_d ?? 0}/${od.fen_y ?? 0}/${od.fen_b ?? 0}` : "-", isKatildi ? `${od.inkilap_d ?? 0}/${od.inkilap_y ?? 0}/${od.inkilap_b ?? 0}` : "-",
-                        isKatildi ? `${od.din_d ?? 0}/${od.din_y ?? 0}/${od.din_b ?? 0}` : "-", isKatildi ? `${od.ingilizce_d ?? 0}/${od.ingilizce_y ?? 0}/${od.ingilizce_b ?? 0}` : "-",
-                        isKatildi && od.toplam_net != null ? Number(od.toplam_net) : 0, isKatildi && od.lgs_puan != null ? Number(od.lgs_puan) : 0, isKatildi && od.yuzdelik_dilim != null ? Number(od.yuzdelik_dilim) : 0
+                        isKatildi ? `${od.turkce_d ?? 0}/${od.turkce_y ?? 0}/${od.turkce_b ?? 0}` : "Katılmadı",
+                        isKatildi ? `${od.matematik_d ?? 0}/${od.matematik_y ?? 0}/${od.matematik_b ?? 0}` : "-",
+                        isKatildi ? `${od.fen_d ?? 0}/${od.fen_y ?? 0}/${od.fen_b ?? 0}` : "-",
+                        isKatildi ? `${od.inkilap_d ?? 0}/${od.inkilap_y ?? 0}/${od.inkilap_b ?? 0}` : "-",
+                        isKatildi ? `${od.din_d ?? 0}/${od.din_y ?? 0}/${od.din_b ?? 0}` : "-",
+                        isKatildi ? `${od.ingilizce_d ?? 0}/${od.ingilizce_y ?? 0}/${od.ingilizce_b ?? 0}` : "-",
+                        isKatildi && od.toplam_net != null ? Number(od.toplam_net) : "-",
+                        isKatildi && od.lgs_puan != null ? Number(od.lgs_puan) : "-",
+                        isKatildi && od.yuzdelik_dilim != null ? Number(od.yuzdelik_dilim) : "-"
                     ]);
                 });
 
@@ -1390,7 +1448,7 @@
                     
                     tableData.push([
                         denemeSira++, deneme.deneme_adi, deneme.tarih || "-",
-                        isKatildi && s.toplam_net != null ? s.toplam_net.toString() : "-",
+                        isKatildi && s.toplam_net != null ? s.toplam_net.toString() : "Katılmadı",
                         isKatildi && s.lgs_puan != null ? s.lgs_puan.toString() : "-",
                         isKatildi && s.yuzdelik_dilim != null ? s.yuzdelik_dilim.toString() : "-"
                     ]);
@@ -1416,7 +1474,7 @@
 
                     tableData.push([
                         denemeSira++, od.deneme_adi + " (Özel)", od.tarih || "-",
-                        isKatildi && od.toplam_net != null ? od.toplam_net.toString() : "-",
+                        isKatildi && od.toplam_net != null ? od.toplam_net.toString() : "Katılmadı",
                         isKatildi && od.lgs_puan != null ? od.lgs_puan.toString() : "-",
                         isKatildi && od.yuzdelik_dilim != null ? od.yuzdelik_dilim.toString() : "-"
                     ]);
@@ -1466,7 +1524,6 @@
 
                 currentY = doc.lastAutoTable.finalY + 15;
 
-                // --- 2. Eksik Kazanımlar ---
                 doc.setFont("Roboto", "bold");
                 doc.setFontSize(12);
                 doc.setTextColor(220, 38, 38);
@@ -1515,7 +1572,6 @@
 
                 if (currentY > 210) { doc.addPage(); currentY = 20; }
 
-                // --- 3. AYLIK SORU VE KİTAP OKUMA TAKİBİ ---
                 doc.setFont("Roboto", "bold");
                 doc.setFontSize(12);
                 doc.setTextColor(16, 185, 129);
