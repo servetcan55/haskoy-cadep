@@ -93,6 +93,19 @@
             </div>
         </div>
 
+        <!-- AKTİF / PASİF (ARŞİV) SEKMELERİ -->
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="inline-flex bg-white p-1 rounded-xl border border-slate-200 shadow-xs">
+                <button id="sekme-aktif" onclick="listeSekmesiDegistir('aktif')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white transition cursor-pointer">
+                    Aktif Öğrenciler (<span id="sayac-aktif">0</span>)
+                </button>
+                <button id="sekme-pasif" onclick="listeSekmesiDegistir('pasif')" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer">
+                    Pasif / Arşiv (<span id="sayac-pasif">0</span>)
+                </button>
+            </div>
+            <p class="text-xs text-slate-500">Pasife alınan öğrencilerin geçmiş deneme verileri korunur, girişleri engellenir.</p>
+        </div>
+
         <!-- Ekleme / Düzenleme Form Kartı -->
         <div id="ogrenci-form-card" class="bg-white p-4 rounded-xl shadow-sm border border-indigo-100 mb-6 hidden">
             <h3 id="ogrenci-form-baslik" class="font-semibold text-slate-700 mb-3 text-sm">Yeni Öğrenci Bilgileri</h3>
@@ -146,6 +159,42 @@
         </div>
     </main>
 
+    <!-- PASİFE ALMA MODALI (Sadece Yönetici) -->
+    <div id="pasif-modal" class="fixed inset-0 bg-slate-900/50 hidden flex items-center justify-center z-[100] backdrop-blur-xs p-4">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div class="bg-amber-600 text-white px-5 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-base">Öğrenciyi Pasife Al (Arşivle)</h3>
+                    <p id="pasif-ogr-ad" class="text-xs text-amber-100"></p>
+                </div>
+                <button onclick="pasifModalKapat()" class="text-white/80 hover:text-white text-xl font-bold cursor-pointer">✕</button>
+            </div>
+            <div class="p-5 space-y-4">
+                <input type="hidden" id="pasif-ogr-id">
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Durum</label>
+                    <select id="pasif-durum" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm bg-white">
+                        <option value="pasif">Pasif</option>
+                        <option value="nakil">Nakil</option>
+                        <option value="mezun">Mezun</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 mb-1">Pasife Alma Nedeni</label>
+                    <input type="text" id="pasif-neden" placeholder="Örn: Denemelere katılım sağlanmaması" class="w-full border border-slate-300 rounded-lg p-2.5 text-sm">
+                </div>
+                <label class="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="pasif-mihmandar-temizle" checked class="rounded border-slate-300 text-amber-600 focus:ring-amber-500">
+                    <span>Mihmandar öğretmen atamasını kaldır (aktif mihmandar ekranında görünmesin)</span>
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button onclick="pasifModalKapat()" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold rounded-lg cursor-pointer">İptal</button>
+                    <button onclick="pasifeAlOnayla()" class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-sm font-semibold rounded-lg cursor-pointer">Pasife Al ve Girişi Kapat</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Footer -->
     <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
         Hasköy Akademik Destek Programı (CADEP) Takip Otomasyonu &copy; 2026 - Hasköy Ortaokulu
@@ -158,6 +207,7 @@
 
         let mihmandarListesiCache = [];
         let ogrenciCache = [];
+        let aktifListeSekmesi = 'aktif'; // 'aktif' | 'pasif'
         let isAdmin = (oturum && oturum.rol === 'admin');
         let isGozlemci = (oturum && oturum.rol === 'gozlemci');
 
@@ -257,13 +307,72 @@
 
         async function ogrencileriYukle() {
             const { data, error } = await _supabase.from('cadep_ogrenciler').select('*');
-            if(data) {
+            if(!error && data) {
                 ogrenciCache = data;
-                tabloyuGuncelle();
             } else {
                 ogrenciCache = [];
-                tabloyuGuncelle();
             }
+            sayaclariGuncelle();
+            tabloyuGuncelle();
+        }
+
+        function sayaclariGuncelle() {
+            let aktifSayisi = ogrenciCache.filter(o => o.aktif !== false).length;
+            let pasifSayisi = ogrenciCache.filter(o => o.aktif === false).length;
+            let sAktif = document.getElementById('sayac-aktif');
+            let sPasif = document.getElementById('sayac-pasif');
+            if (sAktif) sAktif.innerText = aktifSayisi;
+            if (sPasif) sPasif.innerText = pasifSayisi;
+        }
+
+        function listeSekmesiDegistir(sekmeler) {
+            aktifListeSekmesi = sekmeler;
+            let btnAktif = document.getElementById('sekme-aktif');
+            let btnPasif = document.getElementById('sekme-pasif');
+
+            if (sekmeler === 'aktif') {
+                btnAktif.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-indigo-600 text-white transition cursor-pointer";
+                btnPasif.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer";
+            } else {
+                btnPasif.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-amber-600 text-white transition cursor-pointer";
+                btnAktif.className = "px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition cursor-pointer";
+            }
+            tabloyuGuncelle();
+        }
+
+        function filtrelenmisOgrencileriGetir() {
+            let liste = ogrenciCache.filter(o =>
+                aktifListeSekmesi === 'pasif' ? (o.aktif === false) : (o.aktif !== false)
+            );
+
+            let kriter = document.getElementById('ogrenci-siralama-sec').value;
+            liste.sort((a, b) => {
+                let noA = parseInt(a.ogrenci_no || a.okul_no) || 0;
+                let noB = parseInt(b.ogrenci_no || b.okul_no) || 0;
+
+                if (kriter === 'ad_soyad') {
+                    return (a.ad_soyad || '').localeCompare(b.ad_soyad || '', 'tr');
+                } else if (kriter === 'hedef_lisesi') {
+                    let hedefA = a.hedef_lisesi || 'ZZZ';
+                    let hedefB = b.hedef_lisesi || 'ZZZ';
+                    let cmp = hedefA.localeCompare(hedefB, 'tr');
+                    if (cmp !== 0) return cmp;
+                    return noA - noB;
+                } else if (kriter === 'dyk_dershane') {
+                    let dykA = a.dyk_dershane || 'ZZZ';
+                    let dykB = b.dyk_dershane || 'ZZZ';
+                    let cmp = dykA.localeCompare(dykB, 'tr');
+                    if (cmp !== 0) return cmp;
+                    return noA - noB;
+                } else if (kriter === 'okul_no') {
+                    return noA - noB;
+                } else {
+                    let sinifCmp = (a.sinif || '').localeCompare(b.sinif || '', 'tr');
+                    if(sinifCmp !== 0) return sinifCmp;
+                    return noA - noB;
+                }
+            });
+            return liste;
         }
 
         function ogrenciSiralamaDegisti() {
@@ -275,44 +384,13 @@
         function tabloyuGuncelle() {
             let tbody = document.getElementById('ogrenci-tablo-govde');
             let colSpanSayisi = isAdmin ? 9 : 8;
+            let siralanmisListe = filtrelenmisOgrencileriGetir();
 
-            if(!ogrenciCache || ogrenciCache.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="${colSpanSayisi}" class="p-4 text-center text-slate-400">Henüz öğrenci eklenmemiş.</td></tr>`;
+            if(!siralanmisListe || siralanmisListe.length === 0) {
+                let mesaj = aktifListeSekmesi === 'pasif' ? 'Pasif / arşivlenmiş öğrenci bulunmuyor.' : 'Henüz aktif öğrenci eklenmemiş.';
+                tbody.innerHTML = `<tr><td colspan="${colSpanSayisi}" class="p-4 text-center text-slate-400">${mesaj}</td></tr>`;
                 return;
             }
-
-            let kriter = document.getElementById('ogrenci-siralama-sec').value;
-            let siralanmisListe = [...ogrenciCache];
-
-            siralanmisListe.sort((a, b) => {
-                let noA = parseInt(a.ogrenci_no || a.okul_no) || 0;
-                let noB = parseInt(b.ogrenci_no || b.okul_no) || 0;
-
-                if (kriter === 'ad_soyad') {
-                    return (a.ad_soyad || '').localeCompare(b.ad_soyad || '', 'tr');
-                } else if (kriter === 'hedef_lisesi') {
-                    let hedefA = a.hedef_lisesi || 'ZZZ';
-                    let hedefB = b.hedef_lisesi || 'ZZZ';
-                    let cmp = hedefA.localeCompare(hedefB, 'tr');
-                    // İkincil kriter: Aynı hedef lise ise okul numarasına göre artan sırala
-                    if (cmp !== 0) return cmp;
-                    return noA - noB;
-                } else if (kriter === 'dyk_dershane') {
-                    let dykA = a.dyk_dershane || 'ZZZ';
-                    let dykB = b.dyk_dershane || 'ZZZ';
-                    let cmp = dykA.localeCompare(dykB, 'tr');
-                    // İkincil kriter: Aynı DYK/Dershane durumu ise okul numarasına göre artan sırala
-                    if (cmp !== 0) return cmp;
-                    return noA - noB;
-                } else if (kriter === 'okul_no') {
-                    return noA - noB;
-                } else {
-                    // Varsayılan: Sınıf & Okul No
-                    let sinifCmp = (a.sinif || '').localeCompare(b.sinif || '', 'tr');
-                    if(sinifCmp !== 0) return sinifCmp;
-                    return noA - noB;
-                }
-            });
 
             let html = '';
             siralanmisListe.forEach((ogrenci, index) => {
@@ -320,14 +398,18 @@
                 let mihmandarAd = mihmandar ? mihmandar.ad_soyad : '-';
                 
                 let dykBadge = ogrenci.dyk_dershane ? `<span class="px-2 py-1 bg-indigo-50 text-indigo-700 rounded text-xs font-semibold">${ogrenci.dyk_dershane}</span>` : '-';
+                let pasifNot = (ogrenci.aktif === false && ogrenci.pasif_nedeni)
+                    ? `<span class="block text-[11px] text-amber-700 mt-0.5">Neden: ${ogrenci.pasif_nedeni}</span>`
+                    : '';
 
-                html += `<tr>
+                html += `<tr class="${ogrenci.aktif === false ? 'bg-amber-50/40' : ''}">
                     <td class="p-3 text-center font-bold text-slate-500">${index + 1}</td>
                     <td class="p-3 font-semibold text-slate-600">${ogrenci.ogrenci_no || ogrenci.okul_no || '-'}</td>
                     <td class="p-3 font-medium">
                         <a href="ogrenci_detay.html?id=${ogrenci.id}" class="text-indigo-600 hover:text-indigo-800 hover:underline flex items-center gap-1">
                             ${ogrenci.ad_soyad} <span class="text-xs text-slate-400">↗ (Karne)</span>
                         </a>
+                        ${pasifNot}
                     </td>
                     <td class="p-3">${ogrenci.sinif || '-'}</td>
                     <td class="p-3 text-indigo-700 font-medium">${mihmandarAd}</td>
@@ -339,8 +421,14 @@
                     <td class="p-3">${dykBadge}</td>`;
 
                 if (isAdmin) {
-                    html += `<td class="p-3 text-right">
-                        <button onclick="formuAc('${ogrenci.id}', '${ogrenci.ogrenci_no || ogrenci.okul_no || ''}', '${ogrenci.ad_soyad || ''}', '${ogrenci.sinif || '8/'}', '${ogrenci.mihmandar_ogretmen_id || ''}', '${ogrenci.veli_adi_soyad || ''}', '${ogrenci.veli_telefonu || ''}', '${ogrenci.hedef_lisesi || ''}', '${ogrenci.dyk_dershane || ''}')" class="text-indigo-600 hover:text-indigo-800 text-xs font-medium mr-2 cursor-pointer">Düzenle</button>
+                    let guvenliAd = String(ogrenci.ad_soyad || '').replace(/'/g, "\\'");
+                    let durumButon = ogrenci.aktif === false
+                        ? `<button onclick="ogrenciAktiflestir('${ogrenci.id}')" class="text-emerald-700 hover:text-emerald-900 bg-emerald-50 hover:bg-emerald-100 px-2.5 py-1 rounded-lg border border-emerald-200 text-xs font-semibold cursor-pointer">Aktifleştir</button>`
+                        : `<button onclick="pasifModalAc('${ogrenci.id}', '${guvenliAd}')" class="text-amber-700 hover:text-amber-900 bg-amber-50 hover:bg-amber-100 px-2.5 py-1 rounded-lg border border-amber-200 text-xs font-semibold cursor-pointer">Pasife Al</button>`;
+
+                    html += `<td class="p-3 text-right whitespace-nowrap space-x-1.5">
+                        <button onclick="formuAc('${ogrenci.id}', '${ogrenci.ogrenci_no || ogrenci.okul_no || ''}', '${guvenliAd}', '${ogrenci.sinif || '8/'}', '${ogrenci.mihmandar_ogretmen_id || ''}', '${ogrenci.veli_adi_soyad || ''}', '${ogrenci.veli_telefonu || ''}', '${ogrenci.hedef_lisesi || ''}', '${ogrenci.dyk_dershane || ''}')" class="text-indigo-600 hover:text-indigo-800 text-xs font-medium cursor-pointer">Düzenle</button>
+                        ${durumButon}
                         <button onclick="ogrenciSil('${ogrenci.id}')" class="text-red-600 hover:text-red-800 text-xs font-medium cursor-pointer">Sil</button>
                     </td>`;
                 }
@@ -403,6 +491,9 @@
                 let res = await _supabase.from('cadep_ogrenciler').update(veri).eq('id', id);
                 error = res.error;
             } else {
+                veri.aktif = true;
+                veri.durum = 'aktif';
+                veri.giris_engelli = false;
                 let res = await _supabase.from('cadep_ogrenciler').insert([veri]);
                 error = res.error;
             }
@@ -415,23 +506,85 @@
             }
         }
 
+        function pasifModalAc(id, ad) {
+            if (!isAdmin) return;
+            document.getElementById('pasif-ogr-id').value = id;
+            document.getElementById('pasif-ogr-ad').innerText = ad;
+            document.getElementById('pasif-durum').value = 'pasif';
+            document.getElementById('pasif-neden').value = '';
+            document.getElementById('pasif-mihmandar-temizle').checked = true;
+            document.getElementById('pasif-modal').classList.remove('hidden');
+        }
+
+        function pasifModalKapat() {
+            document.getElementById('pasif-modal').classList.add('hidden');
+        }
+
+        async function pasifeAlOnayla() {
+            if (!isAdmin) return;
+            let id = document.getElementById('pasif-ogr-id').value;
+            let durum = document.getElementById('pasif-durum').value || 'pasif';
+            let neden = document.getElementById('pasif-neden').value.trim() || 'Pasife alındı';
+            let mihmandarTemizle = document.getElementById('pasif-mihmandar-temizle').checked;
+
+            let guncelVeri = {
+                aktif: false,
+                durum: durum,
+                giris_engelli: true,
+                pasif_tarihi: new Date().toISOString(),
+                pasif_nedeni: neden
+            };
+            if (mihmandarTemizle) {
+                guncelVeri.mihmandar_ogretmen_id = null;
+            }
+
+            let { error } = await _supabase.from('cadep_ogrenciler').update(guncelVeri).eq('id', id);
+            if (error) {
+                alert("Pasife alma hatası: " + error.message);
+                return;
+            }
+            pasifModalKapat();
+            await ogrencileriYukle();
+        }
+
+        async function ogrenciAktiflestir(id) {
+            if (!isAdmin) return;
+            if (!confirm("Bu öğrenciyi tekrar aktif konuma alıp girişini açmak istiyor musunuz?")) return;
+
+            let { error } = await _supabase.from('cadep_ogrenciler').update({
+                aktif: true,
+                durum: 'aktif',
+                giris_engelli: false,
+                pasif_tarihi: null,
+                pasif_nedeni: null
+            }).eq('id', id);
+
+            if (error) {
+                alert("Aktifleştirme hatası: " + error.message);
+                return;
+            }
+            await ogrencileriYukle();
+        }
+
         async function ogrenciSil(id) {
             if (!isAdmin) return;
-            if(confirm("Bu öğrenciyi silmek istediğinize emin misiniz?")) {
+            if(confirm("Bu öğrenciyi kalıcı olarak silmek istediğinize emin misiniz? (Geçmiş deneme kayıtları etkilenebilir; veri kaybı olmaması için 'Pasife Al' önerilir.)")) {
                 await _supabase.from('cadep_ogrenciler').delete().eq('id', id);
                 ogrencileriYukle();
             }
         }
 
         function excelRaporAl() {
-            if(!ogrenciCache || ogrenciCache.length === 0) {
+            let liste = filtrelenmisOgrencileriGetir();
+            if(!liste || liste.length === 0) {
                 return alert("Rapor alınacak öğrenci bulunamadı!");
             }
 
-            let excelVerisi = ogrenciCache.map((ogrenci, index) => {
+            let excelVerisi = liste.map((ogrenci, index) => {
                 let mihmandar = mihmandarListesiCache.find(m => m.id === ogrenci.mihmandar_ogretmen_id);
                 return {
                     "Sıra": index + 1,
+                    "Durum": ogrenci.aktif === false ? (ogrenci.durum || "pasif") : "aktif",
                     "Okul No": ogrenci.ogrenci_no || ogrenci.okul_no || "",
                     "Ad Soyad": ogrenci.ad_soyad,
                     "Sınıf": ogrenci.sinif,
@@ -446,7 +599,7 @@
             let worksheet = XLSX.utils.aoa_to_sheet([
                 ["Hasköy Ortaokulu"],
                 ["2026 - 2027 Eğitim Öğretim Yılı"],
-                ["CADEP Öğrenci Listesi Raporu"],
+                ["CADEP Öğrenci Listesi Raporu (" + (aktifListeSekmesi === 'pasif' ? "Pasif/Arşiv" : "Aktif") + ")"],
                 [""]
             ]);
             
@@ -459,7 +612,8 @@
         }
 
         function pdfRaporAl() {
-            if(!ogrenciCache || ogrenciCache.length === 0) {
+            let liste = filtrelenmisOgrencileriGetir();
+            if(!liste || liste.length === 0) {
                 return alert("Rapor alınacak öğrenci bulunamadı!");
             }
 
@@ -490,7 +644,7 @@
 
             doc.setTextColor(0, 0, 0);
 
-            let tableData = ogrenciCache.map((ogrenci, index) => {
+            let tableData = liste.map((ogrenci, index) => {
                 let mihmandar = mihmandarListesiCache.find(m => m.id === ogrenci.mihmandar_ogretmen_id);
                 return [
                     index + 1,

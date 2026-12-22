@@ -354,12 +354,14 @@
                     _supabase.from('cadep_kitap_okuma').select('*')
                 ]);
 
-                if(ogr) document.getElementById('stat-ogr-sayi').innerText = ogr.length;
+                let aktifOgrenciler = (ogr || []).filter(o => o.aktif !== false);
+
+                if(ogr) document.getElementById('stat-ogr-sayi').innerText = aktifOgrenciler.length;
                 if(den) document.getElementById('stat-deneme-sayi').innerText = den.length;
                 if(mih) document.getElementById('stat-mihmandar-sayi').innerText = mih.length;
                 if(ekp) document.getElementById('stat-ekip-sayi').innerText = ekp.length;
 
-                globalOgrenciler = ogr || [];
+                globalOgrenciler = aktifOgrenciler;
                 globalSoruKayitlari = sorularRes.data || [];
                 globalKitapKayitlari = kitaplarRes.data || [];
 
@@ -578,14 +580,16 @@
             baslik.innerText = sonDeneme.deneme_adi;
 
             let { data: sonuclar } = await _supabase.from('deneme_sonuclari').select('ogrenci_id').eq('deneme_id', sonDeneme.id);
-            let katilimciSayisi = sonuclar ? sonuclar.length : 0;
+            let aktifIdSet = new Set(globalOgrenciler.map(o => o.id));
+            let aktifSonuclar = (sonuclar || []).filter(s => aktifIdSet.has(s.ogrenci_id));
+            let katilimciSayisi = aktifSonuclar.length;
             if (katilimciSayisi === 0) {
                 container.innerHTML = '<div class="text-xs text-slate-500 text-center py-4 bg-slate-50 rounded-lg">Bu deneme için sonuç girilmemiş.</div>';
                 return;
             }
 
             let { data: harita } = await _supabase.from('cadep_deneme_soru_haritasi').select('*').eq('deneme_id', sonDeneme.id).eq('kitapcik_turu', 'A');
-            let { data: eksikler } = await _supabase.from('cadep_ogrenci_kazanim_analizi').select('kazanim_id').eq('deneme_id', sonDeneme.id);
+            let { data: eksikler } = await _supabase.from('cadep_ogrenci_kazanim_analizi').select('kazanim_id, ogrenci_id').eq('deneme_id', sonDeneme.id);
             let { data: kazanimlarDb } = await _supabase.from('cadep_kazanimlar').select('*');
 
             if (!harita || harita.length === 0) {
@@ -607,6 +611,7 @@
 
             if(eksikler) {
                 eksikler.forEach(e => {
+                    if(e.ogrenci_id && !aktifIdSet.has(e.ogrenci_id)) return;
                     if(analiz[e.kazanim_id]) analiz[e.kazanim_id].hataSayisi++;
                 });
             }
@@ -655,11 +660,12 @@
             let { data: tumSonuclar } = await _supabase.from('deneme_sonuclari').select('*');
             if (!tumSonuclar) tumSonuclar = [];
 
+            let aktifIdSet = new Set(ogrencilerListesi.map(o => o.id));
             let enSonDeneme = null;
             let sonuclar = [];
 
             for (let d of denemeler) {
-                let s = tumSonuclar.filter(res => res.deneme_id === d.id);
+                let s = tumSonuclar.filter(res => res.deneme_id === d.id && aktifIdSet.has(res.ogrenci_id));
                 if (s && s.length > 0) {
                     enSonDeneme = d;
                     sonuclar = s;
@@ -758,13 +764,12 @@
             let { data: tumSonuclar } = await _supabase.from('deneme_sonuclari').select('*');
             if (!tumSonuclar) tumSonuclar = [];
 
+            let aktifIdSet = new Set(ogrencilerListesi.map(o => o.id));
             let sonuclar = [];
-            let enSonDenemeId = null;
 
             for (let d of denemeler) {
-                let s = tumSonuclar.filter(res => res.deneme_id === d.id);
+                let s = tumSonuclar.filter(res => res.deneme_id === d.id && aktifIdSet.has(res.ogrenci_id));
                 if (s && s.length > 0) {
-                    enSonDenemeId = d.id;
                     sonuclar = s;
                     break;
                 }

@@ -64,7 +64,7 @@
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-200 pb-4">
             <div>
                 <h2 class="text-2xl font-bold text-slate-800 flex items-center gap-2"><span>📊</span> Şube Karşılaştırmalı Gelişim Modülü</h2>
-                <p class="text-sm text-slate-500 mt-1">Okul geneli ve tüm şubelerin deneme sınavı net ortalamalarının karşılaştırmalı trend analizi.</p>
+                <p class="text-sm text-slate-500 mt-1">Okul geneli ve tüm şubelerin aktif öğrenci deneme sınavı net ortalamalarının karşılaştırmalı trend analizi.</p>
             </div>
             <div class="flex flex-wrap gap-2">
                 <button onclick="genelRaporPdfAl()" id="btn-genel-pdf" class="bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 rounded-lg shadow text-sm font-medium flex items-center gap-1.5 cursor-pointer transition">
@@ -220,16 +220,17 @@
         async function analizVerileriniHesaplaVeCiz() {
             try {
                 let [ogrRes, denRes, sonRes] = await Promise.all([
-                    _supabase.from('cadep_ogrenciler').select('id, sinif'),
+                    _supabase.from('cadep_ogrenciler').select('id, sinif, aktif'),
                     _supabase.from('denemeler').select('*').order('tarih', { ascending: true }),
                     _supabase.from('deneme_sonuclari').select('*')
                 ]);
 
                 if (denRes.error) throw denRes.error;
                 
-                let ogrenciler = ogrRes.data || [];
+                let ogrenciler = (ogrRes.data || []).filter(o => o.aktif !== false);
+                let aktifIdSet = new Set(ogrenciler.map(o => o.id));
                 let denemeler = denRes.data || [];
-                let sonuclar = sonRes.data || [];
+                let sonuclar = (sonRes.data || []).filter(s => aktifIdSet.has(s.ogrenci_id));
 
                 document.getElementById('loading-indicator').classList.add('hidden');
                 document.getElementById('content-container').classList.remove('hidden');
@@ -332,7 +333,7 @@
                 tabloyuOlustur(etiketler, datasets);
 
                 // ==========================================
-                // 2. ESKİ TÜM DENEMELERİN GENEL ORTALAMALARI TABLOSU (Kompaktlaştırıldı)
+                // 2. TÜM DENEMELERİN GENEL ORTALAMALARI TABLOSU
                 // ==========================================
                 let tbodyGenel = document.getElementById('ortalamalar-govde');
                 let htmlGenel = '';
@@ -409,7 +410,7 @@
                             <td class="px-1.5 py-2.5 text-center font-bold text-slate-400">${siraNo++}</td>
                             <td class="px-1.5 py-2.5 font-semibold text-slate-600">${deneme.deneme_adi}</td>
                             <td class="px-1.5 py-2.5 text-slate-400 text-[11px] whitespace-nowrap">${deneme.tarih || '-'}</td>
-                            <td class="px-1.5 py-2.5 text-center text-slate-400 text-xs" colspan="10">Bu sınava ait sonuç girilmemiş.</td>
+                            <td class="px-1.5 py-2.5 text-center text-slate-400 text-xs" colspan="10">Bu sınava ait aktif öğrenci sonucu bulunmuyor.</td>
                         </tr>`;
                     }
                 });
@@ -447,7 +448,7 @@
         }
 
         // ==========================================
-        // SAYFAYI A4 PDF OLARAK ALMA (GRAFİK YÜKSEKLİĞİ İYİLEŞTİRİLDİ)
+        // SAYFAYI A4 PDF OLARAK ALMA
         // ==========================================
         async function genelRaporPdfAl() {
             let btn = document.getElementById('btn-genel-pdf');
@@ -482,7 +483,7 @@
                 
                 doc.setDrawColor(200, 200, 200);
                 doc.setLineWidth(0.5);
-                doc.line(15, 22, 282, 22); // Yatay çizgi
+                doc.line(15, 22, 282, 22);
 
                 let currentY = 28;
 
@@ -494,10 +495,9 @@
                     doc.text("1. Şube Karşılaştırmalı Gelişim Grafiği", 15, currentY);
                     currentY += 4;
                     
-                    // Grafiğin yüksekliğini PDF'te 70'ten 60'a düşürdük
                     let chartImg = document.getElementById('subeKarsilastirmaGrafik').toDataURL("image/png", 1.0);
                     doc.addImage(chartImg, 'PNG', 15, currentY, 267, 60); 
-                    currentY += 66; // Alt tablonun başlangıcı
+                    currentY += 66;
                 }
 
                 // --- 3. ŞUBE NET ORTALAMALARI MATRİSİ ---
@@ -510,7 +510,7 @@
 
                     let matrixHead = [['Şube / Liste', ...globalSubeMatrisiData.etiketler]];
                     let matrixBody = globalSubeMatrisiData.datasets.map(ds => {
-                        let label = ds.label.replace('🏆 ', ''); // Emojileri temizle
+                        let label = ds.label.replace('🏆 ', '');
                         return [label, ...ds.data.map(val => val !== null ? val.toFixed(2) : '-')];
                     });
 
@@ -520,7 +520,6 @@
                         body: matrixBody,
                         theme: 'grid',
                         headStyles: { fillColor: [79, 70, 229], font: "Roboto", fontStyle: "bold" },
-                        // padding değerini 1.5 yaparak satır yüksekliğini daralttık
                         styles: { font: "Roboto", fontSize: 8, halign: 'center', cellPadding: 1.5 },
                         columnStyles: { 0: { halign: 'left', fontStyle: 'bold' } },
                         margin: { bottom: 10 },
@@ -529,7 +528,6 @@
                     currentY = doc.lastAutoTable.finalY + 10;
                 }
 
-                // Genel Ortalamalar tablosu her halükarda 2. sayfaya geçsin ki bütünlüğü bozulmasın
                 doc.addPage(); 
                 currentY = 20;
 
@@ -566,7 +564,6 @@
                     doc.text("Hasköy Ortaokulu CADEP Takip Sistemi - Otomatik Üretilmiştir", 148.5, 200, { align: "center" });
                 }
 
-                // PDF'i Kaydet
                 doc.save("CADEP_Genel_Okul_Raporu.pdf");
 
             } catch (error) {

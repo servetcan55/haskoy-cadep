@@ -102,12 +102,13 @@
                             <th class="p-3 w-16 text-center">Sıra</th>
                             <th class="p-3">Ad Soyad</th>
                             <th class="p-3">Branş</th>
+                            <th class="p-3 text-center">Aktif Öğrenci</th>
                             <th id="th-telefon" class="p-3 hidden">Telefon</th>
                             <th id="th-islemler" class="p-3 text-right hidden">İşlemler</th>
                         </tr>
                     </thead>
                     <tbody id="ogretmen-tablo-govde" class="divide-y divide-slate-200 text-sm">
-                        <tr><td colspan="5" class="p-4 text-center text-slate-400">Yükleniyor...</td></tr>
+                        <tr><td colspan="6" class="p-4 text-center text-slate-400">Yükleniyor...</td></tr>
                     </tbody>
                 </table>
             </div>
@@ -125,6 +126,7 @@
         const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
         let ogretmenCache = [];
+        let aktifOgrenciSayaciMap = {};
         let isAdmin = (oturum && oturum.rol === 'admin');
 
         window.onload = async function() {
@@ -149,7 +151,7 @@
 
             await aktifKullaniciAdiGoster(oturum);
 
-            ogretmenleriYukle();
+            await ogretmenleriYukle();
         };
 
         async function aktifKullaniciAdiGoster(oturum) {
@@ -207,10 +209,19 @@
         }
 
         async function ogretmenleriYukle() {
-            const { data } = await _supabase.from('cadep_mihmandar_ogretmenler').select('*').order('ad_soyad');
+            const [{ data }, { data: ogrenciler }] = await Promise.all([
+                _supabase.from('cadep_mihmandar_ogretmenler').select('*').order('ad_soyad'),
+                _supabase.from('cadep_ogrenciler').select('id, mihmandar_ogretmen_id, aktif')
+            ]);
+
+            aktifOgrenciSayaciMap = {};
+            (ogrenciler || []).forEach(o => {
+                if (o.aktif === false || !o.mihmandar_ogretmen_id) return;
+                aktifOgrenciSayaciMap[o.mihmandar_ogretmen_id] = (aktifOgrenciSayaciMap[o.mihmandar_ogretmen_id] || 0) + 1;
+            });
+
             let tbody = document.getElementById('ogretmen-tablo-govde');
-            
-            let colSpanSayisi = isAdmin ? 5 : 3;
+            let colSpanSayisi = isAdmin ? 6 : 4;
 
             if(!data || data.length === 0) {
                 tbody.innerHTML = `<tr><td colspan="${colSpanSayisi}" class="p-4 text-center text-slate-400">Henüz öğretmen eklenmemiş.</td></tr>`;
@@ -221,6 +232,7 @@
             ogretmenCache = data;
             let html = '';
             data.forEach((ogretmen, index) => {
+                let aktifSayi = aktifOgrenciSayaciMap[ogretmen.id] || 0;
                 html += `<tr>
                     <td class="p-3 text-center font-bold text-slate-500">${index + 1}</td>
                     <td class="p-3 font-semibold">
@@ -228,7 +240,10 @@
                             ${ogretmen.ad_soyad} <span class="text-xs text-slate-400">↗ (Öğrenci Analizi)</span>
                         </a>
                     </td>
-                    <td class="p-3">${ogretmen.brans || '-'}</td>`;
+                    <td class="p-3">${ogretmen.brans || '-'}</td>
+                    <td class="p-3 text-center">
+                        <span class="px-2.5 py-1 rounded-full text-xs font-semibold ${aktifSayi > 0 ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-slate-100 text-slate-500'}">${aktifSayi} Öğr.</span>
+                    </td>`;
 
                 if (isAdmin) {
                     html += `<td class="p-3">${ogretmen.telefon || '-'}</td>
@@ -304,7 +319,8 @@
                 let obj = {
                     "Sıra": idx + 1,
                     "Ad Soyad": ogr.ad_soyad,
-                    "Branş": ogr.brans || ""
+                    "Branş": ogr.brans || "",
+                    "Aktif Öğrenci": aktifOgrenciSayaciMap[ogr.id] || 0
                 };
                 if (isAdmin) {
                     obj["Telefon"] = ogr.telefon || "";
@@ -345,14 +361,15 @@
             doc.text(trKarakter("Mihmandar Ogretmenler Listesi"), 105, 25, { align: "center" });
 
             let headRow = isAdmin 
-                ? [trKarakter('Sıra'), trKarakter('Ad Soyad'), trKarakter('Branş'), trKarakter('Telefon')]
-                : [trKarakter('Sıra'), trKarakter('Ad Soyad'), trKarakter('Branş')];
+                ? [trKarakter('Sıra'), trKarakter('Ad Soyad'), trKarakter('Branş'), trKarakter('Aktif Öğrenci'), trKarakter('Telefon')]
+                : [trKarakter('Sıra'), trKarakter('Ad Soyad'), trKarakter('Branş'), trKarakter('Aktif Öğrenci')];
 
             let tableData = ogretmenCache.map((ogr, idx) => {
                 let row = [
                     idx + 1,
                     trKarakter(ogr.ad_soyad),
-                    trKarakter(ogr.brans || "-")
+                    trKarakter(ogr.brans || "-"),
+                    aktifOgrenciSayaciMap[ogr.id] || 0
                 ];
                 if (isAdmin) {
                     row.push(ogr.telefon || "-");

@@ -45,6 +45,33 @@
         const SUPABASE_ANON_KEY = 'sb_publishable_y8ImQZ7mMvcx0XgDd5_zAQ_UzMEludA';
         const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+        async function ogrenciPasifMiKontrol(ogrenciId, kullaniciAdi) {
+            let ogrKaydi = null;
+
+            if (ogrenciId) {
+                let { data } = await _supabase
+                    .from('cadep_ogrenciler')
+                    .select('id, aktif, durum, giris_engelli')
+                    .eq('id', ogrenciId)
+                    .maybeSingle();
+                ogrKaydi = data;
+            }
+
+            if (!ogrKaydi && kullaniciAdi) {
+                let { data } = await _supabase
+                    .from('cadep_ogrenciler')
+                    .select('id, aktif, durum, giris_engelli')
+                    .or(`ogrenci_no.eq.${kullaniciAdi},okul_no.eq.${kullaniciAdi}`)
+                    .maybeSingle();
+                ogrKaydi = data;
+            }
+
+            if (!ogrKaydi) return { pasif: false, durum: 'aktif' };
+
+            const pasif = (ogrKaydi.aktif === false) || (ogrKaydi.giris_engelli === true);
+            return { pasif, durum: ogrKaydi.durum || 'pasif' };
+        }
+
         async function sistemeGirisYap(e) {
             e.preventDefault();
             let kullaniciAdi = document.getElementById('kullanici-adi').value.trim();
@@ -54,7 +81,7 @@
             hataDiv.classList.add('hidden');
 
             // 1. Kullanıcılar tablosundan kontrol et
-            let { data: kulData, error } = await _supabase
+            let { data: kulData } = await _supabase
                 .from('kullanicilar')
                 .select('*')
                 .eq('kullanici_adi', kullaniciAdi)
@@ -62,21 +89,32 @@
                 .maybeSingle();
 
             if (kulData) {
+                let rol = kulData.rol || 'ogrenci';
+
+                if (rol === 'ogrenci') {
+                    let durumKontrol = await ogrenciPasifMiKontrol(kulData.iliskili_id, kulData.kullanici_adi);
+                    if (durumKontrol.pasif) {
+                        hataDiv.innerText = `Kaydınız ${durumKontrol.durum} konumuna alınmıştır; sisteme girişiniz engellenmiştir. Lütfen okul idaresi ile görüşünüz.`;
+                        hataDiv.classList.remove('hidden');
+                        return;
+                    }
+                }
+
                 // Oturum bilgilerini localStorage'a kaydet
                 let oturumBilgisi = {
                     id: kulData.id,
                     kullanici_adi: kulData.kullanici_adi,
-                    rol: kulData.rol || 'ogrenci', // admin, mihmandar, ogrenci, gozlemci
+                    rol: rol, // admin, mihmandar, ogrenci, gozlemci
                     iliskili_id: kulData.iliskili_id
                 };
                 localStorage.setItem('cadep_oturum', JSON.stringify(oturumBilgisi));
 
                 // Rolüne göre yönlendir
-                if (kulData.rol === 'gozlemci') {
+                if (rol === 'gozlemci') {
                     window.location.href = 'index.html';
-                } else if (kulData.rol === 'admin') {
+                } else if (rol === 'admin') {
                     window.location.href = 'index.html';
-                } else if (kulData.rol === 'mihmandar') {
+                } else if (rol === 'mihmandar') {
                     window.location.href = `mihmandar_detay.html?id=${kulData.iliskili_id || ''}`;
                 } else {
                     window.location.href = `ogrenci_detay.html?id=${kulData.iliskili_id || ''}`;
@@ -92,6 +130,13 @@
                 .maybeSingle();
 
             if (ogrData && sifre === "1234") { // Öğrenciler için varsayılan şifre kuralı
+                if (ogrData.aktif === false || ogrData.giris_engelli === true) {
+                    let durumMetni = ogrData.durum || 'pasif';
+                    hataDiv.innerText = `Kaydınız ${durumMetni} konumuna alınmıştır; sisteme girişiniz engellenmiştir. Lütfen okul idaresi ile görüşünüz.`;
+                    hataDiv.classList.remove('hidden');
+                    return;
+                }
+
                 let oturumBilgisi = {
                     id: ogrData.id,
                     kullanici_adi: ogrData.ogrenci_no || ogrData.okul_no,

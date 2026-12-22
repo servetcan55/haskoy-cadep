@@ -88,10 +88,10 @@
                 });
             }
 
-            let { data: ogrData } = await _supabase.from('cadep_ogrenciler').select('id, sinif');
+            let { data: ogrData } = await _supabase.from('cadep_ogrenciler').select('id, sinif, aktif');
             if (ogrData) {
-                tumOgrenciler = ogrData;
-                let benzersizSiniflar = [...new Set(ogrData.map(o => o.sinif).filter(Boolean))].sort();
+                tumOgrenciler = ogrData.filter(o => o.aktif !== false);
+                let benzersizSiniflar = [...new Set(tumOgrenciler.map(o => o.sinif).filter(Boolean))].sort();
                 let sinifSelect = document.getElementById('sinif-sec');
                 benzersizSiniflar.forEach(s => {
                     sinifSelect.innerHTML += `<option value="${s}">${s} Sınıfı</option>`;
@@ -119,15 +119,16 @@
             let hedefOgrenciIdleri = tumOgrenciler
                 .filter(o => seciliSinif === 'TUM' || o.sinif === seciliSinif)
                 .map(o => o.id);
+            let hedefIdSet = new Set(hedefOgrenciIdleri);
 
             let { data: sonuclarDb } = await _supabase.from('deneme_sonuclari').select('ogrenci_id').eq('deneme_id', denemeId);
             
-            let sonuclar = (sonuclarDb || []).filter(s => hedefOgrenciIdleri.includes(s.ogrenci_id));
+            let sonuclar = (sonuclarDb || []).filter(s => hedefIdSet.has(s.ogrenci_id));
             let toplamOgrenci = sonuclar.length;
 
             if (toplamOgrenci === 0) {
                 yukleniyor.classList.add('hidden');
-                kapsayici.innerHTML = `<div class="bg-amber-50 text-amber-700 p-4 rounded-xl text-center border border-amber-200 shadow-sm font-medium">Seçili deneme ve sınıf kriterine uygun katılımcı verisi bulunamadı.</div>`;
+                kapsayici.innerHTML = `<div class="bg-amber-50 text-amber-700 p-4 rounded-xl text-center border border-amber-200 shadow-sm font-medium">Seçili deneme ve aktif sınıf kriterine uygun katılımcı verisi bulunamadı.</div>`;
                 kapsayici.classList.remove('hidden');
                 return;
             }
@@ -137,13 +138,13 @@
             let { data: harita } = await _supabase.from('cadep_deneme_soru_haritasi').select('*').eq('deneme_id', denemeId).eq('kitapcik_turu', 'A');
             
             let { data: eksiklerDb } = await _supabase.from('cadep_ogrenci_kazanim_analizi').select('kazanim_id, ogrenci_id').eq('deneme_id', denemeId);
-            let eksikler = (eksiklerDb || []).filter(e => hedefOgrenciIdleri.includes(e.ogrenci_id));
+            let eksikler = (eksiklerDb || []).filter(e => hedefIdSet.has(e.ogrenci_id));
             
             let { data: kazanimlarDb } = await _supabase.from('cadep_kazanimlar').select('*');
 
             let dersAnalizleri = {};
 
-            harita.forEach(soru => {
+            (harita || []).forEach(soru => {
                 if (!soru.kazanim_id) return;
                 
                 let dersAdi = soru.ders_adi || 'Diğer';
@@ -152,7 +153,7 @@
                 }
 
                 if (!dersAnalizleri[dersAdi][soru.kazanim_id]) {
-                    let kDetay = kazanimlarDb.find(k => k.id === soru.kazanim_id);
+                    let kDetay = (kazanimlarDb || []).find(k => k.id === soru.kazanim_id);
                     let kMetin = kDetay ? (kDetay.kazanim_adi || kDetay.kazanim_metni || kDetay.metin || kDetay.kazanim || 'Tanımsız Kazanım (ID: ' + soru.kazanim_id + ')') : 'Bilinmeyen Kazanım';
                     
                     dersAnalizleri[dersAdi][soru.kazanim_id] = {

@@ -94,17 +94,17 @@
                     <span id="onizleme-toplam" class="text-2xl font-bold text-slate-800">0</span>
                 </div>
                 <div class="bg-emerald-50 p-4 rounded-xl border border-emerald-200 text-center">
-                    <span class="block text-xs font-bold text-emerald-600 uppercase">Eşleşen Öğrenci</span>
+                    <span class="block text-xs font-bold text-emerald-600 uppercase">Eşleşen Aktif Öğrenci</span>
                     <span id="onizleme-eslesen" class="text-2xl font-bold text-emerald-700">0</span>
                 </div>
                 <div class="bg-red-50 p-4 rounded-xl border border-red-200 text-center">
-                    <span class="block text-xs font-bold text-red-600 uppercase">Eşleşmeyen (Hatalı/Bulunamayan)</span>
+                    <span class="block text-xs font-bold text-red-600 uppercase">Eşleşmeyen / Pasif</span>
                     <span id="onizleme-hata" class="text-2xl font-bold text-red-700">0</span>
                 </div>
             </div>
 
             <div id="hata-listesi-container" class="mb-6 hidden">
-                <h4 class="font-bold text-red-600 text-sm mb-2 flex items-center gap-1">⚠️ Sistemde Bulunamayan Kayıtlar (Bu veriler aktarılmayacak):</h4>
+                <h4 class="font-bold text-red-600 text-sm mb-2 flex items-center gap-1">⚠️ Sistemde Bulunamayan veya Pasif Kayıtlar (Bu veriler aktarılmayacak):</h4>
                 <div class="max-h-40 overflow-y-auto border border-red-200 rounded-lg">
                     <table class="w-full text-left text-xs bg-red-50">
                         <thead class="bg-red-100 text-red-700 sticky top-0">
@@ -116,7 +116,7 @@
             </div>
 
             <div class="flex justify-between items-center pt-4 border-t border-slate-200">
-                <p class="text-sm text-slate-600 font-medium">Eşleşen <span id="btn-aktar-sayi" class="font-bold">0</span> öğrencinin net ve kazanım hesaplamaları başlatılsın mı?</p>
+                <p class="text-sm text-slate-600 font-medium">Eşleşen <span id="btn-aktar-sayi" class="font-bold">0</span> aktif öğrencinin net ve kazanım hesaplamaları başlatılsın mı?</p>
                 <button id="btn-aktar" onclick="analizEtVeSistemeAktar()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-8 py-3 rounded-xl font-bold shadow-md transition cursor-pointer flex items-center gap-2">
                     ✅ Sisteme Aktar ve Analiz Et
                 </button>
@@ -140,7 +140,8 @@
         const SUPABASE_ANON_KEY = 'sb_publishable_y8ImQZ7mMvcx0XgDd5_zAQ_UzMEludA';
         const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
-        let ogrenciListesi = [];
+        let tumOgrenciListesi = [];
+        let aktifOgrenciListesi = [];
         let soruHaritasi = [];
         let islenecekVeri = []; 
 
@@ -159,7 +160,8 @@
             if (ogrErr) {
                 console.error("Öğrenciler çekilemedi:", ogrErr.message);
             } else {
-                ogrenciListesi = ogr || [];
+                tumOgrenciListesi = ogr || [];
+                aktifOgrenciListesi = tumOgrenciListesi.filter(o => o.aktif !== false);
             }
 
             let { data: harita } = await _supabase.from('cadep_deneme_soru_haritasi').select('*').order('soru_no', { ascending: true });
@@ -222,6 +224,30 @@
             XLSX.writeFile(workbook, "CADEP_Optik_Ornek_Sablon.xlsx");
         }
 
+        function ogrenciEslesmeBul(liste, okunanNo, rowAdSoyad) {
+            return liste.find(o => {
+                let dbNo = o.ogrenci_no ? o.ogrenci_no.toString().trim() : '';
+                let dbOkulNo = o.okul_no ? o.okul_no.toString().trim() : '';
+                
+                if (okunanNo && (dbNo === okunanNo || dbOkulNo === okunanNo || parseInt(dbNo) === parseInt(okunanNo))) {
+                    return true;
+                }
+
+                if (rowAdSoyad && o.ad_soyad) {
+                    let temizDbAd = o.ad_soyad.toLocaleLowerCase('tr-TR').replace(/[^a-zşçğüıö]/g, ' ').trim();
+                    let temizExcelAd = rowAdSoyad.toLocaleLowerCase('tr-TR').replace(/[^a-zşçğüıö]/g, ' ').trim();
+                    
+                    if (temizDbAd === temizExcelAd) return true;
+
+                    let excelParcalar = temizExcelAd.split(/\s+/);
+                    let eslesenKelimeSayisi = excelParcalar.filter(parca => parca.length > 2 && temizDbAd.includes(parca)).length;
+                    if (eslesenKelimeSayisi >= 2) return true;
+                }
+
+                return false;
+            });
+        }
+
         async function excelOkuVeOnizle() {
             let file = document.getElementById('excel-dosya').files[0];
             let denemeId = document.getElementById('deneme-sec').value;
@@ -245,7 +271,7 @@
                 }
 
                 islenecekVeri = [];
-                let hataliKayıtlar = [];
+                let hataliKayitlar = [];
 
                 jsonData.forEach(row => {
                     let keys = Object.keys(row);
@@ -258,27 +284,7 @@
 
                     if (!okunanNo && !rowAdSoyad) return; 
 
-                    let eslesenOgr = ogrenciListesi.find(o => {
-                        let dbNo = o.ogrenci_no ? o.ogrenci_no.toString().trim() : '';
-                        let dbOkulNo = o.okul_no ? o.okul_no.toString().trim() : '';
-                        
-                        if (okunanNo && (dbNo === okunanNo || dbOkulNo === okunanNo || parseInt(dbNo) === parseInt(okunanNo))) {
-                            return true;
-                        }
-
-                        if (rowAdSoyad && o.ad_soyad) {
-                            let temizDbAd = o.ad_soyad.toLocaleLowerCase('tr-TR').replace(/[^a-zşçğüıö]/g, ' ').trim();
-                            let temizExcelAd = rowAdSoyad.toLocaleLowerCase('tr-TR').replace(/[^a-zşçğüıö]/g, ' ').trim();
-                            
-                            if (temizDbAd === temizExcelAd) return true;
-
-                            let excelParcalar = temizExcelAd.split(/\s+/);
-                            let eşleşenKelimeSayısı = excelParcalar.filter(parca => parca.length > 2 && temizDbAd.includes(parca)).length;
-                            if (eşleşenKelimeSayısı >= 2) return true;
-                        }
-
-                        return false;
-                    });
+                    let eslesenOgr = ogrenciEslesmeBul(aktifOgrenciListesi, okunanNo, rowAdSoyad);
 
                     if (eslesenOgr) {
                         islenecekVeri.push({
@@ -298,8 +304,12 @@
                             hazirYuzde: row[keys[10]] ? parseFloat(row[keys[10]]) : null
                         });
                     } else {
+                        let pasifOgr = ogrenciEslesmeBul(tumOgrenciListesi, okunanNo, rowAdSoyad);
                         let tanimimsil = rowAdSoyad ? `Ad: ${rowAdSoyad}` : (okunanNo ? `No: ${okunanNo}` : 'Bilinmeyen');
-                        hataliKayıtlar.push({ no: tanimimsil, kitapcik: kitapcik, neden: 'Sistemde okul no veya adı eşleşen öğrenci bulunamadı.' });
+                        let neden = pasifOgr
+                            ? `Öğrenci sistemde pasif (${pasifOgr.durum || 'pasif'}) konumunda olduğu için aktarılmadı.`
+                            : 'Sistemde okul no veya adı eşleşen aktif öğrenci bulunamadı.';
+                        hataliKayitlar.push({ no: tanimimsil, kitapcik: kitapcik, neden: neden });
                     }
                 });
 
@@ -307,13 +317,13 @@
                 document.getElementById('onizleme-toplam').innerText = jsonData.length;
                 document.getElementById('onizleme-eslesen').innerText = islenecekVeri.length;
                 document.getElementById('btn-aktar-sayi').innerText = islenecekVeri.length;
-                document.getElementById('onizleme-hata').innerText = hataliKayıtlar.length;
+                document.getElementById('onizleme-hata').innerText = hataliKayitlar.length;
 
                 let hataContainer = document.getElementById('hata-listesi-container');
                 let hataGovde = document.getElementById('hata-govde');
-                if (hataliKayıtlar.length > 0) {
+                if (hataliKayitlar.length > 0) {
                     hataContainer.classList.remove('hidden');
-                    hataGovde.innerHTML = hataliKayıtlar.map(h => `<tr><td class="p-2 font-bold">${h.no}</td><td class="p-2">${h.kitapcik}</td><td class="p-2">${h.neden}</td></tr>`).join('');
+                    hataGovde.innerHTML = hataliKayitlar.map(h => `<tr><td class="p-2 font-bold">${h.no}</td><td class="p-2">${h.kitapcik}</td><td class="p-2">${h.neden}</td></tr>`).join('');
                 } else {
                     hataContainer.classList.add('hidden');
                 }
@@ -323,7 +333,7 @@
 
         async function analizEtVeSistemeAktar() {
             if (islenecekVeri.length === 0) {
-                alert("Aktarılacak geçerli veri bulunamadı!"); return;
+                alert("Aktarılacak geçerli aktif öğrenci verisi bulunamadı!"); return;
             }
 
             let denemeId = document.getElementById('deneme-sec').value;
@@ -438,7 +448,7 @@
                 document.getElementById('islem-durumu').innerHTML = `
                     <div class="text-4xl mb-3">🎉</div>
                     <h3 class="text-xl font-bold text-emerald-700">Tebrikler, İşlem Tamamlandı!</h3>
-                    <p class="text-sm text-emerald-600 font-medium">${islenecekVeri.length} öğrencinin netleri, puanları ve eksik kazanım haritaları sisteme işlendi.</p>
+                    <p class="text-sm text-emerald-600 font-medium">${islenecekVeri.length} aktif öğrencinin netleri, puanları ve eksik kazanım haritaları sisteme işlendi.</p>
                     <button onclick="window.location.href='denemeler.html'" class="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white px-6 py-2 rounded-xl font-bold transition cursor-pointer">Sonuçları İncele</button>
                 `;
             }

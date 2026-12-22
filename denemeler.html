@@ -66,7 +66,7 @@
         <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
             <div>
                 <h2 class="text-2xl font-bold text-slate-700">Deneme Sınavları ve Sonuçları</h2>
-                <p class="text-sm text-slate-500">Deneme sonuçlarını listeleyin. (Karne için öğrenci adına tıklayın)</p>
+                <p class="text-sm text-slate-500">Aktif öğrencilerin deneme sonuçlarını listeleyin. (Karne için öğrenci adına tıklayın)</p>
             </div>
             
             <!-- Rapor ve Aksiyon Butonları (Tek Satıra Sığdırılmış) -->
@@ -443,12 +443,14 @@
         async function ogrencileriYukle() {
             const { data } = await _supabase.from('cadep_ogrenciler').select('*').order('sinif').order('ogrenci_no');
             if(data) {
-                ogrenciCache = data;
+                ogrenciCache = data.filter(o => o.aktif !== false);
                 let select = document.getElementById('tekli-ogrenci-sec');
                 select.innerHTML = '<option value="">Öğrenci Seçiniz...</option>';
-                data.forEach(o => {
+                ogrenciCache.forEach(o => {
                     select.innerHTML += `<option value="${o.id}">${o.sinif} - ${o.ad_soyad} (No: ${o.ogrenci_no || '-'})</option>`;
                 });
+            } else {
+                ogrenciCache = [];
             }
         }
 
@@ -478,7 +480,8 @@
             }
 
             const { data } = await _supabase.from('deneme_sonuclari').select('*').eq('deneme_id', denemeId);
-            sonuclarCache = data || [];
+            let aktifIdSet = new Set(ogrenciCache.map(o => o.id));
+            sonuclarCache = (data || []).filter(s => aktifIdSet.has(s.ogrenci_id));
             sonucListesiniGuncelle();
             
             if(document.getElementById('tekli-ogrenci-sec').value) {
@@ -532,7 +535,7 @@
         function sonucListesiniGuncelle() {
             let tbody = document.getElementById('sonuc-liste-govde');
             if(ogrenciCache.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-400">Önce "Öğrenciler" sayfasından öğrenci eklemelisiniz.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="13" class="p-6 text-center text-slate-400">Aktif öğrenci bulunamadı. Önce "Öğrenciler" sayfasından öğrenci ekleyin veya aktifleştirin.</td></tr>`;
                 return;
             }
 
@@ -1017,7 +1020,7 @@
             if(!denemeId || select.selectedIndex === -1) return alert("Lütfen raporu alınacak denemeyi seçin!");
             let denemeAdiSecilen = select.options[select.selectedIndex].text;
 
-            if(ogrenciCache.length === 0) return alert("Öğrenci listesi yüklenemedi.");
+            if(ogrenciCache.length === 0) return alert("Aktif öğrenci listesi yüklenemedi.");
 
             let siralanmisListe = siralanmisListeyiGetir();
 
